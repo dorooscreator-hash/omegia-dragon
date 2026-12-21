@@ -1,0 +1,12 @@
+services:
+  omegia-dragon:
+    build: .
+    container_name: omegia-dragon
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    volumes:
+      - ./data:/app/data
+      - ./sandbox:/app/sandbox
+    restart: unless-stopped

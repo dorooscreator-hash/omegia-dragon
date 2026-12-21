@@ -1,0 +1,42 @@
+# ملف رفع مجاني 100% على موقع Render (Free Web Service)
+# بيديك رابط آمن https://...onrender.com ينفع تربطه مباشرة بواتساب وتليجرام
+
+services:
+  - type: web
+    name: omegia-dragon
+    runtime: python
+    plan: free
+    region: frankfurt
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: OMEGIA_APP_NAME
+        value: Omegia Dragon
+      - key: OMEGIA_ENV
+        value: production
+      - key: OMEGIA_MODEL_PROVIDER
+        value: demo
+      - key: OMEGIA_MODEL_NAME
+        value: omegia-dragon
+      - key: OMEGIA_REQUIRE_APPROVAL
+        value: "true"
+      - key: OMEGIA_TIMEZONE
+        value: Africa/Cairo
+      # حط المفاتيح دي بنفسك من لوحة Render (Environment) وماتكتبهاش هنا أبداً!
+      - key: WHATSAPP_ACCESS_TOKEN
+        sync: false
+      - key: WHATSAPP_PHONE_NUMBER_ID
+        sync: false
+      - key: WHATSAPP_VERIFY_TOKEN
+        generateValue: true
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_WEBHOOK_SECRET
+        generateValue: true
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: TAVILY_API_KEY
+        sync: false

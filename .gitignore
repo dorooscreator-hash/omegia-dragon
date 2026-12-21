@@ -1,0 +1,16 @@
+# ملفات سرية ومتترافعش أبداً على GitHub!
+.env
+.env.local
+
+# بيئة بايثون وملفات مؤقتة
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.log
+
+# بيانات تشغيل محلية
+data/
+sandbox/*
+!sandbox/.gitkeep

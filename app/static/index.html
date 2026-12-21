@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OMEGIA — لوحة تحكم اومجيا دراجون</title>
+  <meta name="description" content="لوحة تحكم اومجيا دراجون الذكي لإدارة المحادثات والمواقع والتذكيرات والموافقات وربط واتساب وتليجرام." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="brand-block">
+        <img src="/static/assets/omegia-logo.jpg" alt="شعار OMEGIA اومجيا" class="brand-logo" />
+        <div class="brand-text">
+          <div class="brand-name">OMEGIA</div>
+          <div class="brand-sub">اومجيا دراجون</div>
+        </div>
+      </div>
+
+      <nav class="nav-list" aria-label="الأقسام الرئيسية">
+        <button class="nav-item active" data-tab="chat" id="nav-chat">
+          <span class="nav-icon">◈</span>
+          <span>كلم اومجيا</span>
+        </button>
+        <button class="nav-item" data-tab="reminders" id="nav-reminders">
+          <span class="nav-icon">◷</span>
+          <span>التذكيرات</span>
+          <span class="nav-badge" id="badge-reminders" hidden>0</span>
+        </button>
+        <button class="nav-item" data-tab="approvals" id="nav-approvals">
+          <span class="nav-icon">◉</span>
+          <span>الموافقات</span>
+          <span class="nav-badge warn" id="badge-approvals" hidden>0</span>
+        </button>
+        <button class="nav-item" data-tab="projects" id="nav-projects">
+          <span class="nav-icon">◫</span>
+          <span>المواقع والكود</span>
+          <span class="nav-badge subtle" id="badge-projects" hidden>0</span>
+        </button>
+        <button class="nav-item" data-tab="channels" id="nav-channels">
+          <span class="nav-icon">⇄</span>
+          <span>واتساب وتليجرام</span>
+        </button>
+        <button class="nav-item" data-tab="roadmap" id="nav-roadmap">
+          <span class="nav-icon">△</span>
+          <span>الخطة والموديل</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="status-row">
+          <span class="status-dot" id="model-dot"></span>
+          <div>
+            <div class="status-label" id="model-name">omegia-dragon</div>
+            <div class="status-meta" id="model-provider">الوضع التجريبي</div>
+          </div>
+        </div>
+        <div class="slogan">اومجيا .. نحو مستقبل أذكى</div>
+      </div>
+    </aside>
+
+    <!-- Main Area -->
+    <main class="main-area">
+      <header class="topbar">
+        <div class="topbar-title-wrap">
+          <button class="menu-btn" id="menu-btn" aria-label="القائمة">☰</button>
+          <div>
+            <h1 id="page-title">كلم اومجيا دراجون</h1>
+            <p id="page-subtitle">قولي عايز أعملك إيه — مواقع، تذكيرات، بحث، رسايل أو حجوزات</p>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button class="btn-ghost" id="clear-chat-btn">محادثة جديدة</button>
+        </div>
+      </header>
+
+      <!-- TAB 1: CHAT -->
+      <section class="tab-panel active" id="tab-chat">
+        <div class="chat-layout">
+          <div class="quick-prompts" aria-label="أوامر سريعة">
+            <button class="chip" data-prompt="ابنيلي موقع لمطعم وكافيه راقي">ابنيلي موقع</button>
+            <button class="chip" data-prompt="فكرني بعد 5 دقائق أراجع الشغل">فكرني بحاجة</button>
+            <button class="chip" data-prompt="ابحث عن أحدث أخبار الذكاء الاصطناعي">دور على النت</button>
+            <button class="chip" data-prompt="جهز حجز طاولة لشخصين بكرة الساعة 8 مساءً">جهز حجز</button>
+            <button class="chip" data-prompt="ابعت رسالة لأحمد على تليجرام: الميعاد اتأكد بكرة الساعة 5">جهز رسالة</button>
+            <button class="chip" data-prompt="احكيلي خطة اومجيا لحد 2030">خطة 2030</button>
+          </div>
+
+          <div class="chat-messages" id="chat-messages"></div>
+
+          <form class="chat-composer" id="chat-form">
+            <textarea
+              id="chat-input"
+              rows="1"
+              placeholder="اكتب طلبك لاومجيا دراجون هنا..."
+              required
+            ></textarea>
+            <button type="submit" class="btn-primary" id="chat-send-btn">إرسال</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- TAB 2: REMINDERS -->
+      <section class="tab-panel" id="tab-reminders">
+        <div class="section-grid">
+          <div class="panel-block">
+            <h2>إضافة تذكير جديد</h2>
+            <form id="reminder-form" class="form-stack">
+              <label>
+                <span>عايز أفكرك بإيه؟</span>
+                <input type="text" id="rem-title" placeholder="مثلاً: مكالمة العميل الجديد" required />
+              </label>
+              <label>
+                <span>الميعاد والتاريخ</span>
+                <input type="datetime-local" id="rem-due" required />
+              </label>
+              <label>
+                <span>ملاحظة (اختياري)</span>
+                <input type="text" id="rem-note" placeholder="أي تفاصيل تانية" />
+              </label>
+              <button type="submit" class="btn-primary">احفظ التذكير</button>
+            </form>
+          </div>
+
+          <div class="panel-block">
+            <div class="panel-head">
+              <h2>التذكيرات المحفوظة</h2>
+              <button class="btn-ghost small" id="refresh-reminders-btn">تحديث</button>
+            </div>
+            <div id="reminders-list" class="item-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: APPROVALS -->
+      <section class="tab-panel" id="tab-approvals">
+        <div class="panel-block">
+          <div class="panel-head">
+            <div>
+              <h2>طلبات مستنية موافقتك</h2>
+              <p class="muted">عشان أمانك، اومجيا مبيبعتش أي رسالة ولا بيأكد حجز غير لما توافق إنت الأول.</p>
+            </div>
+            <button class="btn-ghost small" id="refresh-approvals-btn">تحديث</button>
+          </div>
+          <div id="approvals-list" class="item-list"></div>
+        </div>
+      </section>
+
+      <!-- TAB 4: PROJECTS & CODE -->
+      <section class="tab-panel" id="tab-projects">
+        <div class="panel-block build-bar">
+          <form id="build-form" class="inline-form">
+            <input type="text" id="build-prompt" placeholder="اوصف الموقع اللي عايز اومجيا يبنيه (مثلاً: متجر لبيع القهوة المختصة)..." required />
+            <button type="submit" class="btn-primary" id="build-btn">ابني الموقع</button>
+          </form>
+        </div>
+
+        <div class="projects-layout">
+          <div class="panel-block">
+            <h2>المشاريع اللي اتبنت</h2>
+            <div id="projects-list" class="item-list"></div>
+          </div>
+
+          <div class="panel-block preview-pane">
+            <div class="panel-head">
+              <h2 id="preview-title">معاينة الموقع</h2>
+              <div class="preview-tabs">
+                <button class="btn-ghost small active" id="mode-preview-btn">معاينة</button>
+                <button class="btn-ghost small" id="mode-code-btn">الكود</button>
+                <a class="btn-ghost small" id="open-preview-link" href="#" target="_blank" rel="noopener" hidden>فتح في تاب جديد</a>
+              </div>
+            </div>
+            <div id="preview-empty" class="empty-state">اختار مشروع من القائمة أو ابني موقع جديد عشان تشوفه هنا فوراً.</div>
+            <iframe id="preview-frame" title="معاينة الموقع" hidden></iframe>
+            <pre id="code-viewer" class="code-viewer" hidden></pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: CHANNELS -->
+      <section class="tab-panel" id="tab-channels">
+        <div class="cards-grid" id="channels-grid"></div>
+        <div class="panel-block">
+          <h2>إزاي تشغل واتساب وتليجرام بسهولة؟</h2>
+          <div class="guide-grid">
+            <div class="guide-step">
+              <div class="step-num">1</div>
+              <h3>تليجرام (الأسرع)</h3>
+              <p>كلم <strong>@BotFather</strong> على تليجرام واعمل بوت جديد وخد التوكن، وحطه في ملف <code>.env</code> جنب <code>TELEGRAM_BOT_TOKEN</code>، وبعدها شغّل <code>python run_telegram_polling.py</code>.</p>
+            </div>
+            <div class="guide-step">
+              <div class="step-num">2</div>
+              <h3>واتساب (Cloud API الرسمية)</h3>
+              <p>فعّل WhatsApp Business من حساب Meta للمطورين، وحط التوكن ورقم الهاتف في <code>.env</code>، ووجّه رابط الـ Webhook على <code>/webhooks/whatsapp</code>.</p>
+            </div>
+            <div class="guide-step">
+              <div class="step-num">3</div>
+              <h3>تطبيق الموبايل (2029)</h3>
+              <p>كل القنوات بتكلم نفس المخ على مسار <code>/api/v1/*</code>، يعني لما نبدأ تطبيق 2029 مش هنعيد أي شغل من الأول.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 6: ROADMAP & MODEL -->
+      <section class="tab-panel" id="tab-roadmap">
+        <div class="roadmap-list" id="roadmap-list"></div>
+
+        <div class="section-grid">
+          <div class="panel-block">
+            <h2>إعداد موديل omegia-dragon</h2>
+            <p class="muted">المشروع جاهز يشتغل على 4 أوضاع — اختار اللي يناسبك من ملف <code>.env</code>:</p>
+            <ul class="clean-list">
+              <li><strong>demo:</strong> شغال فوراً من غير مفاتيح للتجربة وبناء الأساس.</li>
+              <li><strong>ollama:</strong> موديلك المحلي باسم <code>omegia-dragon</code> باستخدام <code>model/Modelfile</code>.</li>
+              <li><strong>gemini / openai:</strong> لو حبيت تربطه بموديل سحابي قوي.</li>
+              <li><strong>LoRA Fine-Tuning:</strong> سكريبت جاهز في <code>model/train_lora.py</code> لتدريب الموديل على بيانات الشركة.</li>
+            </ul>
+          </div>
+
+          <div class="panel-block">
+            <div class="panel-head">
+              <h2>سجل العمليات</h2>
+              <button class="btn-ghost small" id="refresh-audit-btn">تحديث</button>
+            </div>
+            <div id="audit-list" class="audit-list"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
