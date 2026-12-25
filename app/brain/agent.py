@@ -185,8 +185,8 @@ async def run_agent(
             "search ", "سعر ", "اخبار", "أخبار", "مباراة", "الطقس", "طقس ", "مين هو", "إيه هو", "ايه هو",
         ]
     ):
-        smart_gemini = settings.gemini_api_key and settings.model_provider in {"demo", "gemini"}
-        if smart_gemini:
+        smart_ai = (settings.gemini_api_key or settings.openai_api_key) and settings.model_provider in {"demo", "gemini", "openai"}
+        if smart_ai:
             tool_used = "web_search"
             reply, provider, model = await generate_text(text, history=history, enable_web_search=True)
         else:

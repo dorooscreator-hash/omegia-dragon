@@ -63,116 +63,148 @@ async def generate_text(
     settings = get_settings()
     provider = settings.model_provider
 
-    # Smart auto-detection: if user pasted GEMINI_API_KEY or OPENAI_API_KEY
-    # without changing OMEGIA_MODEL_PROVIDER, activate the smart model automatically.
+    # Determine ordered candidate providers (auto-detect keys when set to demo!)
+    candidates_order: list[str] = []
     if provider == "demo":
         if settings.gemini_api_key:
-            provider = "gemini"
-        elif settings.openai_api_key:
-            provider = "openai"
+            candidates_order.append("gemini")
+        if settings.openai_api_key:
+            candidates_order.append("openai")
+    else:
+        candidates_order.append(provider)
+        if provider == "gemini" and settings.openai_api_key:
+            candidates_order.append("openai")
+        elif provider == "openai" and settings.gemini_api_key:
+            candidates_order.append("gemini")
 
-    # Ollama local custom model (e.g. omegia-dragon)
-    if provider == "ollama":
-        messages = [{"role": "system", "content": OMEGIA_SYSTEM_PROMPT}]
-        for h in (history or [])[-10:]:
-            if h.get("role") in {"user", "assistant"}:
-                messages.append({"role": h["role"], "content": h["content"]})
-        messages.append({"role": "user", "content": user_message})
-        try:
-            async with httpx.AsyncClient(timeout=45.0) as client:
-                res = await client.post(
-                    f"{settings.ollama_base_url.rstrip('/')}/api/chat",
-                    json={"model": settings.model_name, "messages": messages, "stream": False},
-                )
-                res.raise_for_status()
-                text = res.json().get("message", {}).get("content", "").strip()
-                if text:
-                    return text, "ollama", settings.model_name
-        except Exception as exc:
-            return (
-                f"ملقتش سيرفر Ollama شغال على {settings.ollama_base_url} ({exc.__class__.__name__}). "
-                "شغّل Ollama وبني الموديل بملف `model/Modelfile` أو خليه `demo` مؤقتاً.",
-                "ollama-fallback",
-                settings.model_name,
-            )
+    last_error = ""
 
-    # OpenAI or OpenAI-compatible endpoint
-    if provider == "openai" and settings.openai_api_key:
-        messages = [{"role": "system", "content": OMEGIA_SYSTEM_PROMPT}]
-        for h in (history or [])[-12:]:
-            if h.get("role") in {"user", "assistant"}:
-                messages.append({"role": h["role"], "content": h["content"]})
-        messages.append({"role": "user", "content": user_message})
-        try:
-            async with httpx.AsyncClient(timeout=40.0) as client:
-                res = await client.post(
-                    f"{settings.openai_base_url.rstrip('/')}/chat/completions",
-                    headers={"Authorization": f"Bearer {settings.openai_api_key}"},
-                    json={"model": settings.openai_model, "messages": messages, "temperature": 0.6},
-                )
-                res.raise_for_status()
-                text = res.json()["choices"][0]["message"]["content"].strip()
-                return text, "openai", settings.openai_model
-        except Exception as exc:
-            return (
-                f"حصلت مشكلة في الاتصال بموديل OpenAI ({exc.__class__.__name__}). راجع المفتاح والإنترنت.",
-                "openai-fallback",
-                settings.openai_model,
-            )
-
-    # Google Gemini REST API (with multi-turn memory + live Google Search grounding!)
-    if provider == "gemini" and settings.gemini_api_key:
-        url = (
-            f"https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{settings.gemini_model}:generateContent?key={settings.gemini_api_key}"
-        )
-        contents: list[dict[str, Any]] = []
-        for h in (history or [])[-12:]:
-            role = "user" if h.get("role") == "user" else "model"
-            content_text = (h.get("content") or "").strip()
-            if content_text:
-                contents.append({"role": role, "parts": [{"text": content_text}]})
-        contents.append({"role": "user", "parts": [{"text": user_message}]})
-
-        base_body: dict[str, Any] = {
-            "system_instruction": {"parts": [{"text": OMEGIA_SYSTEM_PROMPT}]},
-            "contents": contents,
-            "generationConfig": {"temperature": 0.65},
-        }
-        try:
-            async with httpx.AsyncClient(timeout=45.0) as client:
-                # First try with live Google Search grounding so it answers current web questions
-                if enable_web_search:
-                    grounded_body = {**base_body, "tools": [{"google_search": {}}]}
-                    res = await client.post(url, json=grounded_body)
-                    if res.status_code != 200:
-                        res = await client.post(url, json=base_body)
-                else:
-                    res = await client.post(url, json=base_body)
-                res.raise_for_status()
-                data = res.json()
-                candidates = data.get("candidates", [])
-                if candidates:
-                    cand = candidates[0]
-                    parts = cand.get("content", {}).get("parts", [])
-                    text = "\n".join(p.get("text", "") for p in parts if p.get("text")).strip()
-                    # Append concise sources if Google Search grounding returned any
-                    chunks = (cand.get("groundingMetadata") or {}).get("groundingChunks") or []
-                    sources = []
-                    for ch in chunks[:3]:
-                        web = ch.get("web") or {}
-                        if web.get("uri"):
-                            label = web.get("title") or web["uri"]
-                            sources.append(f"• {label}: {web['uri']}")
-                    if sources:
-                        text += "\n\nالمصادر:\n" + "\n".join(sources)
+    for active_provider in candidates_order:
+        # 1. Ollama local custom model (e.g. omegia-dragon)
+        if active_provider == "ollama":
+            messages = [{"role": "system", "content": OMEGIA_SYSTEM_PROMPT}]
+            for h in (history or [])[-12:]:
+                if h.get("role") in {"user", "assistant"}:
+                    messages.append({"role": h["role"], "content": h["content"]})
+            messages.append({"role": "user", "content": user_message})
+            try:
+                async with httpx.AsyncClient(timeout=45.0) as client:
+                    res = await client.post(
+                        f"{settings.ollama_base_url.rstrip('/')}/api/chat",
+                        json={"model": settings.model_name, "messages": messages, "stream": False},
+                    )
+                    res.raise_for_status()
+                    text = res.json().get("message", {}).get("content", "").strip()
                     if text:
-                        return text, "gemini", settings.gemini_model
-        except Exception as exc:
-            return (
-                f"حصلت مشكلة في الاتصال بموديل Gemini ({exc.__class__.__name__}). راجع المفتاح في الإعدادات.",
-                "gemini-fallback",
-                settings.gemini_model,
+                        return text, "ollama", settings.model_name
+            except Exception as exc:
+                return (
+                    f"ملقتش سيرفر Ollama شغال على {settings.ollama_base_url} ({exc.__class__.__name__}). "
+                    "شغّل Ollama وبني الموديل بملف `model/Modelfile` أو خليه `demo` مؤقتاً.",
+                    "ollama-fallback",
+                    settings.model_name,
+                )
+
+        # 2. Google Gemini REST API (multi-turn memory + live Google Search grounding + model fallback)
+        if active_provider == "gemini" and settings.gemini_api_key:
+            gemini_models = list(
+                dict.fromkeys([settings.gemini_model, "gemini-2.5-flash", "gemini-2.0-flash"])
             )
+            contents: list[dict[str, Any]] = []
+            for h in (history or [])[-14:]:
+                role = "user" if h.get("role") == "user" else "model"
+                content_text = (h.get("content") or "").strip()
+                if content_text:
+                    contents.append({"role": role, "parts": [{"text": content_text}]})
+            contents.append({"role": "user", "parts": [{"text": user_message}]})
+
+            base_body: dict[str, Any] = {
+                "system_instruction": {"parts": [{"text": OMEGIA_SYSTEM_PROMPT}]},
+                "contents": contents,
+                "generationConfig": {"temperature": 0.65},
+            }
+            try:
+                async with httpx.AsyncClient(timeout=45.0) as client:
+                    for g_model in gemini_models:
+                        url = (
+                            f"https://generativelanguage.googleapis.com/v1beta/models/"
+                            f"{g_model}:generateContent?key={settings.gemini_api_key}"
+                        )
+                        res = None
+                        if enable_web_search:
+                            res = await client.post(url, json={**base_body, "tools": [{"google_search": {}}]})
+                            if res.status_code in {400, 404}:
+                                res = await client.post(url, json=base_body)
+                        else:
+                            res = await client.post(url, json=base_body)
+
+                        if res.status_code == 404:
+                            last_error = f"Model {g_model} not found"
+                            continue
+                        res.raise_for_status()
+                        data = res.json()
+                        cands = data.get("candidates", [])
+                        if cands:
+                            cand = cands[0]
+                            parts = cand.get("content", {}).get("parts", [])
+                            text = "\n".join(p.get("text", "") for p in parts if p.get("text")).strip()
+                            chunks = (cand.get("groundingMetadata") or {}).get("groundingChunks") or []
+                            sources = []
+                            for ch in chunks[:3]:
+                                web = ch.get("web") or {}
+                                if web.get("uri"):
+                                    label = web.get("title") or web["uri"]
+                                    sources.append(f"• {label}: {web['uri']}")
+                            if sources:
+                                text += "\n\nالمصادر:\n" + "\n".join(sources)
+                            if text:
+                                return text, "gemini", g_model
+            except Exception as exc:
+                last_error = f"Gemini ({exc.__class__.__name__})"
+                continue
+
+        # 3. OpenAI / ChatGPT (or OpenAI-compatible API) with live web-search context when helpful
+        if active_provider == "openai" and settings.openai_api_key:
+            system_prompt = OMEGIA_SYSTEM_PROMPT
+            if enable_web_search:
+                try:
+                    from app.tools.search import web_search
+
+                    sr = await web_search(user_message, max_results=4)
+                    if sr.get("results"):
+                        ctx_lines = [
+                            f"- {r.get('title', '')}: {r.get('snippet', '')} ({r.get('url', '')})"
+                            for r in sr["results"]
+                        ]
+                        system_prompt += "\n\nنتائج بحث حديثة من الإنترنت (استفد منها لو السؤال حديث):\n" + "\n".join(ctx_lines)
+                except Exception:
+                    pass
+
+            messages = [{"role": "system", "content": system_prompt}]
+            for h in (history or [])[-14:]:
+                if h.get("role") in {"user", "assistant"}:
+                    messages.append({"role": h["role"], "content": h["content"]})
+            messages.append({"role": "user", "content": user_message})
+            try:
+                async with httpx.AsyncClient(timeout=45.0) as client:
+                    res = await client.post(
+                        f"{settings.openai_base_url.rstrip('/')}/chat/completions",
+                        headers={"Authorization": f"Bearer {settings.openai_api_key}"},
+                        json={"model": settings.openai_model, "messages": messages, "temperature": 0.65},
+                    )
+                    res.raise_for_status()
+                    text = res.json()["choices"][0]["message"]["content"].strip()
+                    if text:
+                        return text, "openai", settings.openai_model
+            except Exception as exc:
+                last_error = f"OpenAI ({exc.__class__.__name__})"
+                continue
+
+    if candidates_order and last_error:
+        return (
+            f"حصلت مشكلة مؤقتة في الاتصال بموديل الذكاء الاصطناعي ({last_error}). راجع المفتاح والإنترنت في إعدادات الاستضافة.",
+            "provider-fallback",
+            settings.model_name,
+        )
 
     return _demo_reply(user_message), "demo", settings.model_name
