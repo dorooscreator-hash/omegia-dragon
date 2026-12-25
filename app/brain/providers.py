@@ -57,15 +57,24 @@ def _demo_reply(user_message: str) -> str:
 async def generate_text(
     user_message: str,
     history: list[dict[str, Any]] | None = None,
+    enable_web_search: bool = True,
 ) -> tuple[str, str, str]:
     """Return (reply_text, provider_name, model_name)."""
     settings = get_settings()
     provider = settings.model_provider
 
+    # Smart auto-detection: if user pasted GEMINI_API_KEY or OPENAI_API_KEY
+    # without changing OMEGIA_MODEL_PROVIDER, activate the smart model automatically.
+    if provider == "demo":
+        if settings.gemini_api_key:
+            provider = "gemini"
+        elif settings.openai_api_key:
+            provider = "openai"
+
     # Ollama local custom model (e.g. omegia-dragon)
     if provider == "ollama":
         messages = [{"role": "system", "content": OMEGIA_SYSTEM_PROMPT}]
-        for h in (history or [])[-8:]:
+        for h in (history or [])[-10:]:
             if h.get("role") in {"user", "assistant"}:
                 messages.append({"role": h["role"], "content": h["content"]})
         messages.append({"role": "user", "content": user_message})
@@ -90,7 +99,7 @@ async def generate_text(
     # OpenAI or OpenAI-compatible endpoint
     if provider == "openai" and settings.openai_api_key:
         messages = [{"role": "system", "content": OMEGIA_SYSTEM_PROMPT}]
-        for h in (history or [])[-8:]:
+        for h in (history or [])[-12:]:
             if h.get("role") in {"user", "assistant"}:
                 messages.append({"role": h["role"], "content": h["content"]})
         messages.append({"role": "user", "content": user_message})
@@ -111,27 +120,57 @@ async def generate_text(
                 settings.openai_model,
             )
 
-    # Google Gemini REST API
+    # Google Gemini REST API (with multi-turn memory + live Google Search grounding!)
     if provider == "gemini" and settings.gemini_api_key:
+        url = (
+            f"https://generativelanguage.googleapis.com/v1beta/models/"
+            f"{settings.gemini_model}:generateContent?key={settings.gemini_api_key}"
+        )
+        contents: list[dict[str, Any]] = []
+        for h in (history or [])[-12:]:
+            role = "user" if h.get("role") == "user" else "model"
+            content_text = (h.get("content") or "").strip()
+            if content_text:
+                contents.append({"role": role, "parts": [{"text": content_text}]})
+        contents.append({"role": "user", "parts": [{"text": user_message}]})
+
+        base_body: dict[str, Any] = {
+            "system_instruction": {"parts": [{"text": OMEGIA_SYSTEM_PROMPT}]},
+            "contents": contents,
+            "generationConfig": {"temperature": 0.65},
+        }
         try:
-            url = (
-                f"https://generativelanguage.googleapis.com/v1beta/models/"
-                f"{settings.gemini_model}:generateContent?key={settings.gemini_api_key}"
-            )
-            prompt_text = f"{OMEGIA_SYSTEM_PROMPT}\n\nالمستخدم: {user_message}\nاومجيا دراجون:"
-            async with httpx.AsyncClient(timeout=40.0) as client:
-                res = await client.post(
-                    url,
-                    json={"contents": [{"parts": [{"text": prompt_text}]}]},
-                )
+            async with httpx.AsyncClient(timeout=45.0) as client:
+                # First try with live Google Search grounding so it answers current web questions
+                if enable_web_search:
+                    grounded_body = {**base_body, "tools": [{"google_search": {}}]}
+                    res = await client.post(url, json=grounded_body)
+                    if res.status_code != 200:
+                        res = await client.post(url, json=base_body)
+                else:
+                    res = await client.post(url, json=base_body)
                 res.raise_for_status()
-                candidates = res.json().get("candidates", [])
+                data = res.json()
+                candidates = data.get("candidates", [])
                 if candidates:
-                    text = candidates[0]["content"]["parts"][0]["text"].strip()
-                    return text, "gemini", settings.gemini_model
+                    cand = candidates[0]
+                    parts = cand.get("content", {}).get("parts", [])
+                    text = "\n".join(p.get("text", "") for p in parts if p.get("text")).strip()
+                    # Append concise sources if Google Search grounding returned any
+                    chunks = (cand.get("groundingMetadata") or {}).get("groundingChunks") or []
+                    sources = []
+                    for ch in chunks[:3]:
+                        web = ch.get("web") or {}
+                        if web.get("uri"):
+                            label = web.get("title") or web["uri"]
+                            sources.append(f"• {label}: {web['uri']}")
+                    if sources:
+                        text += "\n\nالمصادر:\n" + "\n".join(sources)
+                    if text:
+                        return text, "gemini", settings.gemini_model
         except Exception as exc:
             return (
-                f"حصلت مشكلة في الاتصال بموديل Gemini ({exc.__class__.__name__}). راجع المفتاح في `.env`.",
+                f"حصلت مشكلة في الاتصال بموديل Gemini ({exc.__class__.__name__}). راجع المفتاح في الإعدادات.",
                 "gemini-fallback",
                 settings.gemini_model,
             )

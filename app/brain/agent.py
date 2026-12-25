@@ -177,27 +177,35 @@ async def run_agent(
             "ادخل قسم **الموافقات** وراجعها ودوس **وافق ونفذ** عشان تتبعت."
         )
 
-    # 5. Web search
+    # 5. Web search (if Gemini smart mode is active, answer + search together via Google Search grounding!)
     elif any(
         k in low
-        for k in ["ابحث عن", "دور على", "دورلى على", "دورلي على", "بحث عن", "هات معلومات عن", "search "]
+        for k in [
+            "ابحث عن", "دور على", "دورلى على", "دورلي على", "بحث عن", "هات معلومات عن",
+            "search ", "سعر ", "اخبار", "أخبار", "مباراة", "الطقس", "طقس ", "مين هو", "إيه هو", "ايه هو",
+        ]
     ):
-        query = _extract_search_query(text)
-        search_res = await web_search(query)
-        tool_used = "web_search"
-        data = {"search": search_res}
-        if search_res["results"]:
-            lines = [f"دي أهم النتايج اللي لقيتها عن «{query}»:"]
-            for i, r in enumerate(search_res["results"], start=1):
-                url_part = f" — {r['url']}" if r.get("url") else ""
-                lines.append(f"{i}. **{r['title']}**: {r['snippet']}{url_part}")
-            reply = "\n".join(lines)
+        smart_gemini = settings.gemini_api_key and settings.model_provider in {"demo", "gemini"}
+        if smart_gemini:
+            tool_used = "web_search"
+            reply, provider, model = await generate_text(text, history=history, enable_web_search=True)
         else:
-            reply = f"جربت أدور على «{query}» — {search_res['note']}"
+            query = _extract_search_query(text)
+            search_res = await web_search(query)
+            tool_used = "web_search"
+            data = {"search": search_res}
+            if search_res["results"]:
+                lines = [f"دي أهم النتايج اللي لقيتها عن «{query}»:"]
+                for i, r in enumerate(search_res["results"], start=1):
+                    url_part = f" — {r['url']}" if r.get("url") else ""
+                    lines.append(f"{i}. **{r['title']}**: {r['snippet']}{url_part}")
+                reply = "\n".join(lines)
+            else:
+                reply = f"جربت أدور على «{query}» — {search_res['note']}"
 
-    # 6. General conversation via configured model provider
+    # 6. General conversation via configured model provider (auto-grounded with web search when Gemini is active)
     else:
-        reply, provider, model = await generate_text(text, history=history)
+        reply, provider, model = await generate_text(text, history=history, enable_web_search=True)
 
     save_message(
         session_id=session_id,

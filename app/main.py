@@ -144,13 +144,19 @@ async def serve_favicon() -> FileResponse:
 @app.get("/api/v1/health")
 async def health() -> dict[str, Any]:
     settings = get_settings()
+    effective_provider = settings.model_provider
+    if effective_provider == "demo":
+        if settings.gemini_api_key:
+            effective_provider = "gemini"
+        elif settings.openai_api_key:
+            effective_provider = "openai"
     return {
         "status": "ok",
         "app": settings.app_name,
         "brand_ar": settings.brand_ar,
         "slogan_ar": settings.slogan_ar,
         "version": __version__,
-        "model_provider": settings.model_provider,
+        "model_provider": effective_provider,
         "model_name": settings.model_name,
         "stats": get_stats(),
         "channels": {

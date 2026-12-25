@@ -18,7 +18,7 @@ def verify_whatsapp_webhook(mode: str | None, token: str | None, challenge: str 
 
 
 async def send_whatsapp_message(to_phone: str, text: str) -> bool:
-    """Send a text message through WhatsApp Cloud API."""
+    """Send a text message through WhatsApp Cloud API (chunked safely for long answers)."""
     settings = get_settings()
     if not (settings.whatsapp_access_token and settings.whatsapp_phone_number_id):
         return False
@@ -30,16 +30,21 @@ async def send_whatsapp_message(to_phone: str, text: str) -> bool:
         "Authorization": f"Bearer {settings.whatsapp_access_token}",
         "Content-Type": "application/json",
     }
-    payload = {
-        "messaging_product": "whatsapp",
-        "to": to_phone,
-        "type": "text",
-        "text": {"body": text[:4096]},
-    }
+    clean = (text or "").strip()
+    chunks = [clean[i : i + 3900] for i in range(0, len(clean), 3900)] or [""]
     try:
-        async with httpx.AsyncClient(timeout=12.0) as client:
-            res = await client.post(url, headers=headers, json=payload)
-            return res.status_code in {200, 201}
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            for chunk in chunks:
+                payload = {
+                    "messaging_product": "whatsapp",
+                    "to": to_phone,
+                    "type": "text",
+                    "text": {"body": chunk},
+                }
+                res = await client.post(url, headers=headers, json=payload)
+                if res.status_code not in {200, 201}:
+                    return False
+            return True
     except Exception:
         return False
 
